@@ -1,5 +1,8 @@
 # `cbom-pqc-discovery` — Multi-Layer Cryptographic Discovery & 5-Tier PQC Probing
 
+[![CI](https://github.com/frowed4312/cbom-pqc-discovery/actions/workflows/ci.yml/badge.svg)](https://github.com/frowed4312/cbom-pqc-discovery/actions/workflows/ci.yml)
+![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)
+
 A clean-room, open-source Python CLI and modular discovery engine for generating **CycloneDX v1.6 Cryptography Bills of Materials (CBOM)** across source code (Python AST, JavaScript/TypeScript) and TLS 1.3 endpoints via **5-tier active OpenSSL 3.5 PQC policy probing**.
 
 ## Capabilities
