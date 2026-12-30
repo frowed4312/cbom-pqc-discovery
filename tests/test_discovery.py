@@ -1,9 +1,13 @@
-"""Unit tests for cbom-pqc-discovery scanners, deduplication, 5-tier PQC classifier, and CycloneDX v1.6 export."""
+"""Unit tests for cbom-pqc-discovery scanners, deduplication, 5-tier PQC classifier, and CycloneDX v1.6 schema validation."""
 
+from copy import deepcopy
 from pathlib import Path
 
+import pytest
+from jsonschema import ValidationError
+
 from cbom_discovery.catalog import CryptoFinding
-from cbom_discovery.cbom import export_cyclonedx_v16
+from cbom_discovery.cbom import export_cyclonedx_v16, validate_cyclonedx_v16
 from cbom_discovery.scanners import (
     classify_5tier_pqc_policy,
     deduplicate_findings,
@@ -34,13 +38,41 @@ def test_5tier_pqc_policy_classification() -> None:
     assert classify_5tier_pqc_policy(False, False, True, False) == "Classical-only"
 
 
-def test_cyclonedx_v16_export_schema() -> None:
+def test_cyclonedx_v16_export_passes_json_schema_validation() -> None:
     fixtures = Path(__file__).resolve().parent.parent / "fixtures"
     findings = scan_directory(fixtures)
-    cbom = export_cyclonedx_v16(findings, target_name="synthetic-fixtures")
+    cbom = export_cyclonedx_v16(findings, target_name="synthetic-fixtures", validate=True)
+    validate_cyclonedx_v16(cbom)
     assert cbom["bomFormat"] == "CycloneDX"
     assert cbom["specVersion"] == "1.6"
     assert len(cbom["components"]) == len(findings)
-    for comp in cbom["components"]:
-        assert comp["type"] == "cryptographic-asset"
-        assert "cryptoProperties" in comp
+
+
+def test_cyclonedx_v16_schema_rejects_malformed_documents() -> None:
+    fixtures = Path(__file__).resolve().parent.parent / "fixtures"
+    valid = export_cyclonedx_v16(scan_directory(fixtures), target_name="synthetic-fixtures")
+
+    bad_version = deepcopy(valid)
+    bad_version["specVersion"] = "1.4"
+    with pytest.raises(ValidationError):
+        validate_cyclonedx_v16(bad_version)
+
+    bad_oid = deepcopy(valid)
+    bad_oid["components"][0]["cryptoProperties"]["oid"] = "not-an-oid"
+    with pytest.raises(ValidationError):
+        validate_cyclonedx_v16(bad_oid)
+
+    bad_level = deepcopy(valid)
+    bad_level["components"][0]["cryptoProperties"]["algorithmProperties"]["nistQuantumSecurityLevel"] = 99
+    with pytest.raises(ValidationError):
+        validate_cyclonedx_v16(bad_level)
+
+    bad_primitive = deepcopy(valid)
+    bad_primitive["components"][0]["cryptoProperties"]["algorithmProperties"]["primitive"] = "invalid-primitive"
+    with pytest.raises(ValidationError):
+        validate_cyclonedx_v16(bad_primitive)
+
+    missing_props = deepcopy(valid)
+    del missing_props["components"][0]["cryptoProperties"]
+    with pytest.raises(ValidationError):
+        validate_cyclonedx_v16(missing_props)
